@@ -822,6 +822,7 @@
     lastPos: null, lastFixT: 0, hasFix: false, stale: false,
     totalMeters: 0, maxMs: 0,
     smoothKmh: 0,
+    peakKmh: 0, // max-speed candidate for the latest fix (see nextPeakKmh)
     fixes: 0,
     elapsedBefore: 0, segmentStart: null, startStamp: null,
     timerId: null,
@@ -881,7 +882,11 @@
     try {
       var raw = localStorage.getItem(RIDES_KEY);
       var arr = raw ? JSON.parse(raw) : [];
-      return Array.isArray(arr) ? arr : [];
+      if (!Array.isArray(arr)) return [];
+      // Rides saved before the lean sign fix can carry a bogus
+      // ~150-180 deg max lean; never display/save that as real.
+      arr.forEach(function(r){ if (r && r.maxLeanDeg != null) r.maxLeanDeg = sanitizeMaxLeanDeg(r.maxLeanDeg); });
+      return arr;
     } catch (e){ return []; }
   }
   function saveRides(rides){
@@ -926,7 +931,7 @@
     if (!cur) return;
     var p = { lat: pos.coords.latitude, lon: pos.coords.longitude, t: now };
     if (state.altitudeM != null) p.ele = Math.round(state.altitudeM * 10) / 10;
-    p.spd = Math.round((state.smoothKmh / 3.6) * 100) / 100;
+    p.spd = Math.round((state.peakKmh / 3.6) * 100) / 100; // peak candidate, not the lagging smoothed readout
     var last = cur.points[cur.points.length - 1];
     if (last){
       var dt = (now - last.t) / 1000;
@@ -946,7 +951,7 @@
     saveCurrent(null);
     if (cur && cur.points){
       finalizeRide(cur, Date.now());
-      cur.maxLeanDeg = Math.round(lean.max);
+      cur.maxLeanDeg = sanitizeMaxLeanDeg(lean.max);
       if (cur.points.length >= REC_MIN_POINTS || cur.distanceM >= REC_MIN_DIST_M){
         var rides = loadRides();
         rides.unshift(cur);
@@ -1503,11 +1508,17 @@
     }
     if (kmh == null) kmh = 0;
     if (kmh < 1.5) kmh = 0; // GPS drift while parked is not motion
+    var prevSmoothKmh = state.smoothKmh;
     state.smoothKmh += (kmh - state.smoothKmh) * 0.45;
     if (state.smoothKmh < 0.4) state.smoothKmh = 0;
+    // Max speed: neither the lagging smoothed value (brief peaks
+    // under-report) nor raw kmh alone (one GPS spike would set a
+    // bogus record) — see nextPeakKmh.
+    state.peakKmh = nextPeakKmh(prevSmoothKmh, kmh, state.smoothKmh);
 
     var smoothMs = state.smoothKmh / 3.6;
-    if (smoothMs > state.maxMs) state.maxMs = smoothMs;
+    var peakMs = state.peakKmh / 3.6;
+    if (peakMs > state.maxMs) state.maxMs = peakMs;
 
     // Heading only counts while actually rolling — no flicker while parked
     if (c.heading != null && !isNaN(c.heading) && state.smoothKmh >= 5) state.headingDeg = c.heading;
@@ -1527,7 +1538,7 @@
     state.lastPos = { lat: c.latitude, lon: c.longitude, t: now };
 
     if (state.tracking && !state.paused && state.currentRide){
-      if (smoothMs > state.currentRide.maxMs) state.currentRide.maxMs = smoothMs;
+      if (peakMs > state.currentRide.maxMs) state.currentRide.maxMs = peakMs;
       recordPoint(pos, now);
     }
 
@@ -1566,7 +1577,7 @@
     if ((!state.tracking && !navActive()) || !state.lastFixT) return;
     var age = Date.now() - state.lastFixT;
     if (age > 20000 && state.hasFix){
-      state.hasFix = false; state.smoothKmh = 0; state.stale = false;
+      state.hasFix = false; state.smoothKmh = 0; state.peakKmh = 0; state.stale = false;
       setGpsStatus('searching', 'Finding GPS…');
       render();
     } else if (age > 4000 && !state.stale && state.hasFix){
@@ -1622,7 +1633,7 @@
     if (state.tracking) stopTracking(); else startTracking();
   });
   els.resetBtn.addEventListener('click', function(){
-    state.totalMeters = 0; state.maxMs = 0; state.smoothKmh = 0;
+    state.totalMeters = 0; state.maxMs = 0; state.smoothKmh = 0; state.peakKmh = 0;
     state.elapsedBefore = 0;
     state.segmentStart = state.tracking ? Date.now() : null;
     state.startStamp = state.tracking ? Date.now() : null;
@@ -1634,6 +1645,23 @@
     render();
   });
 
+  /* Max-speed candidate for one fix. The smoothed readout lags a
+     brief peak (0.45 smoothing), but raw GPS speed alone lets a
+     single spike set the record. Compromise: raw counts, capped at
+     30 km/h above the previous smoothed speed (~0.85 g of speed gain
+     in one ~1 s fix interval — more than this bike accelerates), and
+     never below the smoothed value. A sustained speed is reached
+     within a fix or two as the smoothed value climbs; a lone spike
+     from parked can claim at most 30 km/h. */
+  function nextPeakKmh(prevSmoothKmh, rawKmh, smoothKmh){
+    if (!isFinite(rawKmh)) return smoothKmh;
+    // Rising: raw counts, capped — even though the smoothed readout
+    // itself jumps further on a huge spike, the record does not.
+    if (rawKmh >= prevSmoothKmh) return Math.min(rawKmh, prevSmoothKmh + 30);
+    // Falling: the smoothed value is the lagged peak just passed.
+    return smoothKmh;
+  }
+
   /* ---------- Lean angle ----------
      How it works: the phone's motion sensor reports the gravity vector
      (DeviceMotionEvent.accelerationIncludingGravity). Lean is the signed
@@ -1643,6 +1671,17 @@
      DeviceOrientationEvent beta/gamma is the fallback for phones that
      fire orientation but not motion events: the same gravity vector is
      derived from beta/gamma, so both paths share one maths core.
+     SIGN CONVENTION (Dec 11, 2026 sweep, HIGH): the two events do NOT
+     natively agree. accelerationIncludingGravity is proper
+     acceleration — it points OPPOSITE true gravity (flat face-up
+     reads +9.81 on z) — while gravityFromOrientation returns true
+     gravity (-z face-up). Feeding both raw into one lean.ref gave
+     ~180-theta readings and bogus saved max leans. Both paths are
+     now normalized to a UNIT TRUE-GRAVITY vector before they touch
+     lean.ref: motion is negated (gravityFromMotion), orientation is
+     already true gravity. AWAITING JOSHUA PHONE RIDE TEST — the sign
+     math is unit-tested, but no real-phone ride has proven the live
+     tile yet; do not claim otherwise.
      The phone has to stay fixed in one spot on the bike — same mount,
      same angle — or the reading is nonsense. That is why calibration
      exists, and why the sensor states below never fake a reading:
@@ -1662,6 +1701,34 @@
     var b = betaDeg * Math.PI / 180, g = gammaDeg * Math.PI / 180;
     return { x: Math.cos(b) * Math.sin(g), y: -Math.sin(b), z: -Math.cos(b) * Math.cos(g) };
   }
+  function normalizeGravity(g){
+    if (!g || !isFinite(g.x) || !isFinite(g.y) || !isFinite(g.z)) return null;
+    var m = Math.sqrt(g.x * g.x + g.y * g.y + g.z * g.z);
+    if (!(m > 1e-6)) return null;
+    return { x: g.x / m, y: g.y / m, z: g.z / m };
+  }
+  function gravityFromMotion(acc){
+    // accelerationIncludingGravity -> unit TRUE gravity: negate the
+    // proper-acceleration vector (see sign-convention note above).
+    if (!acc || acc.x == null || acc.y == null || acc.z == null) return null;
+    return normalizeGravity({ x: -acc.x, y: -acc.y, z: -acc.z });
+  }
+  function migrateLeanRef(o){
+    // Saved refs from before the sign fix: a motion-captured ref is
+    // proper acceleration at ~9.81 magnitude (negate it); an
+    // orientation-captured ref is already unit true gravity (keep).
+    // New refs are unit true gravity. Magnitude tells them apart.
+    if (!o || !isFinite(o.x) || !isFinite(o.y) || !isFinite(o.z)) return null;
+    var m = Math.sqrt(o.x * o.x + o.y * o.y + o.z * o.z);
+    var v = m > 2 ? { x: -o.x, y: -o.y, z: -o.z } : o;
+    return normalizeGravity(v);
+  }
+  function sanitizeMaxLeanDeg(deg){
+    // A motorcycle lean past 90 deg is a sensor/sign artifact, not a
+    // ride record (the pre-fix bug saved ~150-180). Drop it to 0.
+    if (!isFinite(deg) || deg <= 0 || deg > 90) return 0;
+    return Math.round(deg);
+  }
   function leanFromGravity(g, ref){
     // Signed lean in degrees between two gravity vectors, projected
     // onto the screen plane (device xy). Null when the projection is
@@ -1680,8 +1747,10 @@
   }
   function nextMaxLean(max, leanDeg, speedKmh){
     // Max lean only counts while rolling, 8 km/h is about 5 mph.
-    if (leanDeg == null || speedKmh < 8) return max;
+    // Past 90 deg is a sign/sensor artifact, never a record.
+    if (leanDeg == null || !isFinite(leanDeg) || speedKmh < 8) return max;
     var a = Math.abs(leanDeg);
+    if (a > 90) return max;
     return a > max ? a : max;
   }
   function fmtLean(deg){
@@ -1712,7 +1781,7 @@
       var raw = localStorage.getItem(LEAN_REF_KEY);
       if (!raw) return null;
       var o = JSON.parse(raw);
-      if (o && isFinite(o.x) && isFinite(o.y) && isFinite(o.z)) return { x: o.x, y: o.y, z: o.z };
+      return migrateLeanRef(o);
     } catch (e){}
     return null;
   }
@@ -1751,7 +1820,9 @@
     if (els.leanMaxPanel) els.leanMaxPanel.textContent = lean.max > 0 ? fmtLean(lean.max) : '—';
   }
   function captureLeanRef(g){
-    lean.ref = { x: g.x, y: g.y, z: g.z };
+    var unit = normalizeGravity(g);
+    if (!unit) return;
+    lean.ref = unit;
     saveLeanRef(lean.ref);
     // The captured sample IS the upright pose, so lean is 0 right now.
     lean.smooth = 0;
@@ -1759,6 +1830,8 @@
     renderLean();
   }
   function leanOnGravity(g){
+    g = normalizeGravity(g); // both paths arrive as unit true gravity
+    if (!g) return;
     lean.lastG = g;
     if (lean.calPending){
       lean.calPending = false;
@@ -1783,10 +1856,8 @@
     renderLean();
   }
   function onLeanMotion(e){
-    var acc = e.accelerationIncludingGravity;
-    if (acc && acc.x != null && acc.y != null && acc.z != null){
-      leanOnGravity({ x: acc.x, y: acc.y, z: acc.z });
-    }
+    var g = gravityFromMotion(e.accelerationIncludingGravity);
+    if (g) leanOnGravity(g);
   }
   function onLeanOrient(e){
     if (e.beta == null || e.gamma == null) return;

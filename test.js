@@ -51,17 +51,20 @@ function extractFn(src, name) {
 }
 
 var html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
-var fns = ['wrapDeg', 'gravityFromOrientation', 'leanFromGravity', 'smoothLean', 'nextMaxLean', 'fmtLean',
+var fns = ['wrapDeg', 'gravityFromOrientation', 'normalizeGravity', 'gravityFromMotion', 'migrateLeanRef',
+  'sanitizeMaxLeanDeg', 'leanFromGravity', 'smoothLean', 'nextMaxLean', 'fmtLean', 'nextPeakKmh',
   'haversine', 'mergeLegRoutes', 'planFuelStops', 'fuelStopLabel',
   'escXml', 'isoTime', 'routePointAtM', 'buildPlanGpx', 'planGpxFileName']
   .map(function (n) { return extractFn(html, n); })
   .join('\n');
 // new Function (not eval): strict-mode eval would scope the declarations
 // away, this returns them as usable bindings instead.
-var leanFns = new Function(fns + '\nreturn { wrapDeg: wrapDeg, gravityFromOrientation: gravityFromOrientation, leanFromGravity: leanFromGravity, smoothLean: smoothLean, nextMaxLean: nextMaxLean, fmtLean: fmtLean, haversine: haversine, mergeLegRoutes: mergeLegRoutes, planFuelStops: planFuelStops, fuelStopLabel: fuelStopLabel, escXml: escXml, isoTime: isoTime, routePointAtM: routePointAtM, buildPlanGpx: buildPlanGpx, planGpxFileName: planGpxFileName };')();
+var leanFns = new Function(fns + '\nreturn { wrapDeg: wrapDeg, gravityFromOrientation: gravityFromOrientation, normalizeGravity: normalizeGravity, gravityFromMotion: gravityFromMotion, migrateLeanRef: migrateLeanRef, sanitizeMaxLeanDeg: sanitizeMaxLeanDeg, leanFromGravity: leanFromGravity, smoothLean: smoothLean, nextMaxLean: nextMaxLean, fmtLean: fmtLean, nextPeakKmh: nextPeakKmh, haversine: haversine, mergeLegRoutes: mergeLegRoutes, planFuelStops: planFuelStops, fuelStopLabel: fuelStopLabel, escXml: escXml, isoTime: isoTime, routePointAtM: routePointAtM, buildPlanGpx: buildPlanGpx, planGpxFileName: planGpxFileName };')();
 var wrapDeg = leanFns.wrapDeg, gravityFromOrientation = leanFns.gravityFromOrientation,
+  normalizeGravity = leanFns.normalizeGravity, gravityFromMotion = leanFns.gravityFromMotion,
+  migrateLeanRef = leanFns.migrateLeanRef, sanitizeMaxLeanDeg = leanFns.sanitizeMaxLeanDeg,
   leanFromGravity = leanFns.leanFromGravity, smoothLean = leanFns.smoothLean,
-  nextMaxLean = leanFns.nextMaxLean, fmtLean = leanFns.fmtLean,
+  nextMaxLean = leanFns.nextMaxLean, fmtLean = leanFns.fmtLean, nextPeakKmh = leanFns.nextPeakKmh,
   haversine = leanFns.haversine, mergeLegRoutes = leanFns.mergeLegRoutes,
   planFuelStops = leanFns.planFuelStops, fuelStopLabel = leanFns.fuelStopLabel,
   escXml = leanFns.escXml, isoTime = leanFns.isoTime,
@@ -137,6 +140,45 @@ check('fmtLean 30 -> 30deg R', fmtLean(30) === '30° R');
 check('fmtLean -12 -> 12deg L', fmtLean(-12) === '12° L');
 check('fmtLean 0 -> 0deg', fmtLean(0) === '0°');
 check('fmtLean null -> dash', fmtLean(null) === '—');
+
+/* ---- Lean sign normalization (Dec 11 sweep HIGH) ----
+ * accelerationIncludingGravity is proper acceleration (opposite true
+ * gravity); gravityFromOrientation is true gravity. After
+ * gravityFromMotion, BOTH paths must give the same unit vector for
+ * the same pose, so a ref calibrated on one path reads correctly on
+ * the other. (Unit math only — live tile still awaits a ride test.) */
+check('motion flat face-up (+9.81 z proper) -> true gravity -z, matching orientation',
+  gClose(gravityFromMotion({ x: 0, y: 0, z: 9.81 }), 0, 0, -1, 1e-9) &&
+  gClose(gravityFromMotion({ x: 0, y: 0, z: 9.81 }),
+    gravityFromOrientation(0, 0).x, gravityFromOrientation(0, 0).y, gravityFromOrientation(0, 0).z, 1e-9));
+check('motion upright portrait (+9.81 y proper) -> true gravity -y, matching orientation',
+  gClose(gravityFromMotion({ x: 0, y: 9.81, z: 0 }), 0, -1, 0, 1e-9));
+check('cross-path: ref from motion, live 30deg lean from orientation reads +30 (not ~150)',
+  approx(leanFromGravity(vec(30), gravityFromMotion({ x: 0, y: 9.81, z: 0 })), 30, 1e-9));
+check('cross-path: ref from orientation, live 30deg lean from motion reads +30',
+  approx(leanFromGravity(
+    gravityFromMotion({ x: -9.81 * Math.sin(30 * Math.PI / 180), y: 9.81 * Math.cos(30 * Math.PI / 180), z: 0 }),
+    gravityFromOrientation(90, 0)), 30, 1e-9));
+check('gravityFromMotion rejects missing axes', gravityFromMotion({ x: 0, y: null, z: 9.81 }) === null);
+check('normalizeGravity rejects a zero vector', normalizeGravity({ x: 0, y: 0, z: 0 }) === null);
+check('migrateLeanRef negates an old motion ref (~9.81 proper) to unit true gravity',
+  gClose(migrateLeanRef({ x: 0, y: 9.81, z: 0 }), 0, -1, 0, 1e-9));
+check('migrateLeanRef keeps an old orientation ref (unit true gravity)',
+  gClose(migrateLeanRef({ x: 0, y: -1, z: 0 }), 0, -1, 0, 1e-9));
+check('migrateLeanRef rejects garbage', migrateLeanRef({ x: 'a', y: 0, z: 0 }) === null && migrateLeanRef(null) === null);
+check('max lean ignores a bogus >90deg artifact', nextMaxLean(20, 165, 40) === 20 && nextMaxLean(0, -180, 40) === 0);
+check('sanitizeMaxLeanDeg drops bogus saved leans, keeps real ones',
+  sanitizeMaxLeanDeg(165) === 0 && sanitizeMaxLeanDeg(180) === 0 &&
+  sanitizeMaxLeanDeg(42.4) === 42 && sanitizeMaxLeanDeg(0) === 0 && sanitizeMaxLeanDeg(NaN) === 0);
+
+/* ---- nextPeakKmh: brief peaks count, lone spikes are capped ---- */
+check('peak: brief burst above smoothed counts (raw within cap)',
+  nextPeakKmh(60, 85, 71.25) === 85);
+check('peak: lone spike from parked is capped at prev smoothed + 30',
+  nextPeakKmh(0, 200, 90) === 30 && nextPeakKmh(50, 200, 72.5) === 80);
+check('peak: never below smoothed (deceleration lag still counts)',
+  nextPeakKmh(80, 40, 62) === 62);
+check('peak: non-finite raw falls back to smoothed', nextPeakKmh(50, NaN, 55) === 55);
 
 /* ---- Rotation-matrix cross-checks ----
  * Build R = Rz(alpha) Rx(beta) Ry(gamma) directly and check the gravity
@@ -386,7 +428,11 @@ check('APP_VERSION is 1.6.0', html.indexOf("APP_VERSION = '1.6.0'") !== -1);
 (function () {
   var swSrc = fs.readFileSync(path.join(__dirname, 'sw.js'), 'utf8');
   var appjs = html; // single-file app: the inline script is the app
-  check('sw.js cache is gps-speedometer-v4', swSrc.indexOf('gps-speedometer-v4') !== -1);
+  check('sw.js cache is gps-speedometer-v5', swSrc.indexOf('gps-speedometer-v5') !== -1);
+  check('sw.js activate deletes only own-prefix caches (siblings share the origin)',
+    swSrc.indexOf("k !== CACHE && k.indexOf('gps-speedometer-') === 0") !== -1);
+  check('manifest discloses the route-planning network exception',
+    fs.readFileSync(path.join(__dirname, 'manifest.webmanifest'), 'utf8').indexOf('Valhalla/OSRM/Nominatim') !== -1);
   check('sw.js precaches handoff.js', swSrc.indexOf('handoff.js') !== -1);
   check('sw.js precaches sw-update.js', swSrc.indexOf('sw-update.js') !== -1);
   check('sw.js has the SKIP_WAITING message handler', swSrc.indexOf("addEventListener('message'") !== -1 && swSrc.indexOf('SKIP_WAITING') !== -1);

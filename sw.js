@@ -1,6 +1,6 @@
 /* GPS Speedometer service worker — app-shell cache so the speedometer
  * works offline in the garage. Version the cache name on release. */
-var CACHE = 'gps-speedometer-v4';
+var CACHE = 'gps-speedometer-v5';
 var ASSETS = [
   './', './index.html', './handoff.js', './sw-update.js', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png'
@@ -21,7 +21,11 @@ self.addEventListener('message', function (e) {
 self.addEventListener('activate', function (event) {
   event.waitUntil(
     caches.keys().then(function (keys) {
-      return Promise.all(keys.filter(function (k) { return k !== CACHE; })
+      return Promise.all(keys.filter(function (k) {
+        /* Cache Storage is per-origin and sibling Pocket Garage apps
+         * share this origin — delete ONLY this app's old caches. */
+        return k !== CACHE && k.indexOf('gps-speedometer-') === 0;
+      })
         .map(function (k) { return caches.delete(k); }));
     }).then(function () { return self.clients.claim(); })
   );
