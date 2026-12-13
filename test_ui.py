@@ -41,7 +41,7 @@ Object.defineProperty(navigator, 'geolocation', { value: {
   _start: function(){
     var self = this;
     if (self._timer) return;
-    var lat = 33.5658, lon = -112.1646, alt = 300, i = 0;
+    var lat = 33.5000, lon = -112.1000, alt = 300, i = 0;
     var step = 15 * 0.7 / 111320; // ~10.5 m per 700 ms fix
     self._timer = setInterval(function(){
       i++; lat += step; alt += 0.3;
@@ -59,7 +59,7 @@ Object.defineProperty(navigator, 'geolocation', { value: {
   },
   clearWatch: function(id){ delete this._watchers[id]; },
   getCurrentPosition: function(success){
-    success({ coords: { latitude: 33.5658, longitude: -112.1646, altitude: 300,
+    success({ coords: { latitude: 33.5000, longitude: -112.1000, altitude: 300,
       accuracy: 5, altitudeAccuracy: 8, heading: 0, speed: 0 }, timestamp: Date.now() });
   }
 }});
@@ -88,8 +88,8 @@ NAV_TURN_GPX = "/tmp/speedo-nav-turn-test.gpx"
 FAKE_GEO_NAV = """
 Object.defineProperty(navigator, 'geolocation', { value: {
   _watchers: {}, _nextId: 1, _timer: null,
-  _wps: [[33.5658,-112.1646],[33.5712,-112.1646],[33.5712,-112.1596]],
-  _lat: 33.5658, _lon: -112.1646, _wp: 1,
+  _wps: [[33.5000,-112.1000],[33.5054,-112.1000],[33.5054,-112.0950]],
+  _lat: 33.5000, _lon: -112.1000, _wp: 1,
   _step: function(){
     var self = this;
     var t = self._wps[self._wp];
@@ -174,7 +174,7 @@ def hav_m(a, b):
 def scripted_points():
     """North 600 m, then east 470 m — the path FAKE_GEO_NAV walks."""
     pts = []
-    lat, lon = 33.5658, -112.1646
+    lat, lon = 33.5000, -112.1000
     for i in range(61):
         pts.append((lat + i * 10.0 / 110540, lon))
     clat = pts[-1][0]
@@ -251,9 +251,9 @@ def turn_gpx_text():
     """A GPX track with a real turn: north ~550 m, then east ~410 m."""
     pts = []
     for i in range(11):
-        pts.append((33.5658 + i * 0.0005, -112.1646))
+        pts.append((33.5000 + i * 0.0005, -112.1000))
     for j in range(1, 9):
-        pts.append((33.5708, -112.1646 + j * 0.00055))
+        pts.append((33.5050, -112.1000 + j * 0.00055))
     lines = ['<?xml version="1.0" encoding="UTF-8"?>',
              '<gpx version="1.1" creator="test" xmlns="http://www.topografix.com/GPX/1/1">',
              '  <metadata><name>Test turn track</name><time>2026-11-20T10:00:00Z</time></metadata>',
@@ -276,14 +276,14 @@ def mock_geocode(route):
         name = "Test Place, Glendale, AZ"
     route.fulfill(status=200, content_type="application/json",
                   body=json.dumps([{"display_name": name,
-                                    "lat": "33.5712", "lon": "-112.1596"}]))
+                                    "lat": "33.5054", "lon": "-112.0950"}]))
 
 
 def valhalla_multi_route():
     """Two-leg canned route for the planner: north ~2.5 mi, then east
     ~2.0 mi. Leg 1 ends at the waypoint; leg 2 ends at the destination."""
     leg1 = []
-    lat, lon = 33.5658, -112.1646
+    lat, lon = 33.5000, -112.1000
     for i in range(41):
         leg1.append((lat + i * 100.0 / 110540, lon))
     clat = leg1[-1][0]
@@ -336,7 +336,7 @@ def make_valhalla_mock():
         if calls["n"] == 1:
             body = valhalla_route(pts)
         else:
-            start = (33.5712, -112.1680)
+            start = (33.5054, -112.1034)
             try:
                 data = json.loads(route.request.post_data or "{}")
                 locs = data.get("locations") or []
@@ -344,7 +344,7 @@ def make_valhalla_mock():
                     start = (locs[0]["lat"], locs[0]["lon"])
             except Exception:
                 pass
-            body = valhalla_straight_route(start, (33.5712, -112.1596))
+            body = valhalla_straight_route(start, (33.5054, -112.0950))
         route.fulfill(status=200, content_type="application/json", body=json.dumps(body))
 
     handler.calls = calls
@@ -452,7 +452,7 @@ def main():
 
         # ---- Screenshot run (temp font copy): record a real ride, shoot history
         ctx = browser.new_context(viewport={"width": 390, "height": 844},
-                                  geolocation={"latitude": 33.5658, "longitude": -112.1646},
+                                  geolocation={"latitude": 33.5000, "longitude": -112.1000},
                                   permissions=["geolocation"])
         ctx.add_init_script(FAKE_GEO)
         ctx.add_init_script(FAKE_MOTION)
@@ -495,7 +495,7 @@ def main():
 
         # ---- Navigation screenshot (temp font copy): arrow screen mid-route
         ctx = browser.new_context(viewport={"width": 390, "height": 844},
-                                  geolocation={"latitude": 33.5658, "longitude": -112.1646},
+                                  geolocation={"latitude": 33.5000, "longitude": -112.1000},
                                   permissions=["geolocation"])
         ctx.add_init_script(FAKE_GEO_NAV)
         ctx.route("**nominatim.openstreetmap.org/**", mock_geocode)
@@ -504,7 +504,7 @@ def main():
         page.goto("http://127.0.0.1:%d/index.html" % port_shot)
         page.wait_for_timeout(1200)
         route_to_test_place(page)
-        page.evaluate("window.__fakeGeoJump(33.5685, -112.1646)")
+        page.evaluate("window.__fakeGeoJump(33.5027, -112.1000)")
         page.wait_for_timeout(3000)
         page.screenshot(path=NAV_SHOT)
         print("  nav screenshot: " + NAV_SHOT)
@@ -512,7 +512,7 @@ def main():
 
         # ---- Functional run (real staging): full behaviour
         ctx = browser.new_context(viewport={"width": 390, "height": 844},
-                                  geolocation={"latitude": 33.5658, "longitude": -112.1646},
+                                  geolocation={"latitude": 33.5000, "longitude": -112.1000},
                                   permissions=["geolocation"])
         ctx.add_init_script(FAKE_GEO)
         ctx.route("**joshuapopps.github.io/bike-maintenance-log-pwa/**", mock_bikelog)
@@ -634,7 +634,7 @@ def main():
         # ---- Navigation tests (mocked Valhalla / Nominatim / OSRM) ----
         valhalla_mock = make_valhalla_mock()
         ctx = browser.new_context(viewport={"width": 390, "height": 844},
-                                  geolocation={"latitude": 33.5658, "longitude": -112.1646},
+                                  geolocation={"latitude": 33.5000, "longitude": -112.1000},
                                   permissions=["geolocation"])
         ctx.add_init_script(FAKE_GEO_NAV)
         ctx.route("**nominatim.openstreetmap.org/**", mock_geocode)
@@ -663,13 +663,13 @@ def main():
         check("compass fallback note shows with no compass",
               page.locator("#navCompassNote").is_visible())
         # Jump past the corner: the arrow should change to the destination
-        page.evaluate("window.__fakeGeoJump(33.5712, -112.164278)")
+        page.evaluate("window.__fakeGeoJump(33.5054, -112.099678)")
         page.wait_for_timeout(3000)
         check("arrow changes to arrive after the turn",
               page.locator("#navArrowArrive").evaluate("el => el.style.display") != "none"
               and "destination in" in page.locator("#navTurnLabel").inner_text().lower())
         # Off-route: jump well west of the line, then re-route
-        page.evaluate("window.__fakeGeoJump(33.5712, -112.1680)")
+        page.evaluate("window.__fakeGeoJump(33.5054, -112.1034)")
         page.wait_for_timeout(3000)
         check("off-route state appears", page.locator("#navOffRoute").is_visible())
         page.click("#navRerouteBtn")
@@ -691,11 +691,11 @@ def main():
         check("resume opens the arrow screen offline", page.locator("#navView").is_visible())
         check("resume made no new route request", valhalla_mock.calls["n"] == hits_before)
         # The resumed route is the re-routed straight line east at
-        # lat 33.5712; the walker restarts at the original start and walks
+        # lat 33.5054; the walker restarts at the original start and walks
         # north, which does not advance along that line — so drop the
         # rider onto the route first (~170 m short of the destination),
         # then the eastward walk counts the distance down.
-        page.evaluate("window.__fakeGeoJump(33.5712, -112.1615)")
+        page.evaluate("window.__fakeGeoJump(33.5054, -112.0969)")
         page.wait_for_timeout(1500)
         d2 = turn_dist_m(page)
         page.wait_for_timeout(6000)
@@ -716,10 +716,10 @@ def main():
         # above left the walker parked at the destination, past the end of
         # this track, so without a jump the follow would start beyond the
         # track's last point (arrow already on Arrive, distance 0).
-        # (33.56806, -112.1646) is ~250 m up the track's north leg, so the
+        # (33.50226, -112.1000) is ~250 m up the track's north leg, so the
         # turn ahead is ~300 m out — inside the feet readout range, where
         # the countdown is visible at 1 ft granularity.
-        page.evaluate("window.__fakeGeoJump(33.56806, -112.1646)")
+        page.evaluate("window.__fakeGeoJump(33.50226, -112.1000)")
         page.wait_for_timeout(500)
         follow_btns.first.click()
         page.wait_for_timeout(1500)
@@ -735,7 +735,7 @@ def main():
 
         # ---- OSRM fallback: Valhalla 500s, route still loads via OSRM ----
         ctx = browser.new_context(viewport={"width": 390, "height": 844},
-                                  geolocation={"latitude": 33.5658, "longitude": -112.1646},
+                                  geolocation={"latitude": 33.5000, "longitude": -112.1000},
                                   permissions=["geolocation"])
         ctx.add_init_script(FAKE_GEO_NAV)
         ctx.route("**nominatim.openstreetmap.org/**", mock_geocode)
@@ -762,7 +762,7 @@ def main():
                           body=json.dumps(valhalla_route(scripted_points())))
 
         ctx = browser.new_context(viewport={"width": 390, "height": 844},
-                                  geolocation={"latitude": 33.5658, "longitude": -112.1646},
+                                  geolocation={"latitude": 33.5000, "longitude": -112.1000},
                                   permissions=["geolocation"])
         ctx.add_init_script(FAKE_GEO_NAV)
         ctx.route("**nominatim.openstreetmap.org/**", mock_geocode)
@@ -795,7 +795,7 @@ def main():
         # ---- Route planning: waypoints, distance, fuel stops ----
         plan_valhalla = make_valhalla_multi_mock()
         ctx = browser.new_context(viewport={"width": 390, "height": 844},
-                                  geolocation={"latitude": 33.5658, "longitude": -112.1646},
+                                  geolocation={"latitude": 33.5000, "longitude": -112.1000},
                                   permissions=["geolocation"])
         ctx.add_init_script(FAKE_GEO_NAV)
         ctx.route("**nominatim.openstreetmap.org/**", mock_geocode)
@@ -867,12 +867,12 @@ def main():
               [w[2] for w in plan_wpts] == ["Here", "Stop Town, AZ", "Test Place, Glendale, AZ"],
               str([w[2] for w in plan_wpts]))
         check("plan GPX stop waypoint sits at the leg joint",
-              len(plan_wpts) == 3 and abs(float(plan_wpts[1][0]) - 33.60198) < 0.00001
-              and abs(float(plan_wpts[1][1]) - (-112.1646)) < 0.00001,
+              len(plan_wpts) == 3 and abs(float(plan_wpts[1][0]) - 33.53618) < 0.00001
+              and abs(float(plan_wpts[1][1]) - (-112.1000)) < 0.00001,
               str(plan_wpts[1]) if len(plan_wpts) > 1 else "no wpts")
         check("plan GPX destination waypoint is the last routed point",
-              len(plan_wpts) == 3 and abs(float(plan_wpts[2][0]) - 33.60198) < 0.00001
-              and float(plan_wpts[2][1]) > -112.1646,
+              len(plan_wpts) == 3 and abs(float(plan_wpts[2][0]) - 33.53618) < 0.00001
+              and float(plan_wpts[2][1]) > -112.1000,
               str(plan_wpts[2]) if len(plan_wpts) > 2 else "no wpts")
         check("plan GPX filename slugs the destination",
               dl.suggested_filename.startswith("plan-test-place-glendale-az-")
