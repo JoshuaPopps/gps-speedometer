@@ -1,6 +1,6 @@
 {
  "background_color": "#070709",
- "description": "A phone speedometer for the bike: big GPS speed, trip stats, ride recording, GPX export/import, turn-by-turn arrow navigation, and lean angle with calibration. Works offline and ride data stays on your device; the exception is route planning, which sends your position and destination to the Valhalla/OSRM/Nominatim servers in Settings (point them at your own hardware to avoid third parties), and Google Fonts on first load.",
+ "description": "A phone speedometer for the bike: big GPS speed, trip stats, ride recording, GPX export/import, turn-by-turn arrow navigation, and lean angle with calibration. Works offline and ride data stays on your device; the exception is route planning, which sends your position and destination to the Valhalla/OSRM/Nominatim servers in Settings (point them at your own hardware to avoid third parties).",
  "display": "standalone",
  "icons": [
   {
@@ -24,5 +24,10 @@
  "scope": ".",
  "short_name": "Speedometer",
  "start_url": ".",
- "theme_color": "#070709"
+ "theme_color": "#070709",
+ "id": "./",
+ "categories": [
+  "navigation",
+  "utilities"
+ ]
 }
