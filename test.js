@@ -428,7 +428,7 @@ check('APP_VERSION is 1.6.0', html.indexOf("APP_VERSION = '1.6.0'") !== -1);
 (function () {
   var swSrc = fs.readFileSync(path.join(__dirname, 'sw.js'), 'utf8');
   var appjs = html; // single-file app: the inline script is the app
-  check('sw.js cache is gps-speedometer-v12', swSrc.indexOf('gps-speedometer-v12') !== -1);
+  check('sw.js cache is gps-speedometer-v13', swSrc.indexOf('gps-speedometer-v13') !== -1);
   check('sw.js activate deletes only own-prefix caches (siblings share the origin)',
     swSrc.indexOf("k !== CACHE && k.indexOf('gps-speedometer-') === 0") !== -1);
   check('manifest discloses the route-planning network exception',

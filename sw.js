@@ -1,13 +1,13 @@
 /* GPS Speedometer service worker — app-shell cache so the speedometer
  * works offline in the garage. Version the cache name on release. */
-var CACHE = 'gps-speedometer-v12';
+var CACHE = 'gps-speedometer-v13';
 var ASSETS = [
   './bike-profile.js',
   './bike-families.js',
   './bike-art.js',
   './bike-picker.js',
   './polish.css', './polish.js', './bike-hero.js',
-  './', './index.html', './handoff.js', './sw-update.js', './manifest.webmanifest',
+  './', './handoff.js', './sw-update.js', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png'
 ];
 
@@ -40,7 +40,9 @@ self.addEventListener('fetch', function (event) {
   if (event.request.method !== 'GET') return;
   event.respondWith(
     caches.match(event.request, { ignoreSearch: true }).then(function (cached) {
-      return cached || fetch(event.request);
+      return cached || fetch(event.request).catch(function () {
+        return event.request.mode === 'navigate' ? caches.match('./', { ignoreSearch: true }) : Response.error();
+      });
     })
   );
 });
