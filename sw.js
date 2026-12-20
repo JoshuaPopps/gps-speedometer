@@ -1,6 +1,6 @@
 /* GPS Speedometer service worker — app-shell cache so the speedometer
  * works offline in the garage. Version the cache name on release. */
-var CACHE = 'gps-speedometer-v11';
+var CACHE = 'gps-speedometer-v12';
 var ASSETS = [
   './bike-profile.js',
   './bike-families.js',
