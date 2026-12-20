@@ -273,7 +273,7 @@ def mock_geocode(route):
     if "stop" in q:
         name = "Stop Town, AZ"
     else:
-        name = "Test Place, Glendale, AZ"
+        name = "Test Place, Example Town, AZ"
     route.fulfill(status=200, content_type="application/json",
                   body=json.dumps([{"display_name": name,
                                     "lat": "33.5054", "lon": "-112.0950"}]))
@@ -558,12 +558,12 @@ def main():
         summary = page.locator("#handoffSummary").inner_text()
         check("send panel names the ride and its miles",
               "Ride " in summary and "mi" in summary and "recorded ride" in summary, summary)
-        check("send panel lists the three roster bikes, none picked",
-              page.locator("input[name='handoff-bike']").count() == 3
+        check("send panel lists the demo roster bike, none picked",
+              page.locator("input[name='handoff-bike']").count() == 1
               and page.locator("input[name='handoff-bike']:checked").count() == 0)
         check("send stays disabled until a bike is picked",
               page.locator("#handoffSendBtn").is_disabled())
-        page.locator("input[name='handoff-bike'][value='b2']").check()
+        page.locator("input[name='handoff-bike'][value='b1']").check()
         page.wait_for_timeout(200)
         check("send enables once a bike is picked", page.locator("#handoffSendBtn").is_enabled())
         page.click("#handoffSendBtn")
@@ -579,9 +579,9 @@ def main():
             _raw = sent_url.split("handoff=", 1)[1]
             _raw += "=" * (-len(_raw) % 4)
             _env = json.loads(_b64.urlsafe_b64decode(_raw).decode())
-            check("sent link is a ride-to-ride handoff for b2, no odometer in it",
+            check("sent link is a ride-to-ride handoff for b1, no odometer in it",
                   _env.get("kind") == "ride-to-ride" and _env.get("from") == "gps-speedometer"
-                  and _env.get("bike", {}).get("rosterKey") == "b2"
+                  and _env.get("bike", {}).get("rosterKey") == "b1"
                   and _env.get("payload", {}).get("ride", {}).get("kind") == "recorded"
                   and _env.get("payload", {}).get("ride", {}).get("miles", 0) > 0
                   and "odometer" not in json.dumps(_env), json.dumps(_env)[:200])
@@ -864,7 +864,7 @@ def main():
               "trkpts=%d" % plan_pts)
         check("plan GPX track follows the routed geometry", plan_pts == 73, "trkpts=%d" % plan_pts)
         check("plan GPX has Here, stop, and destination waypoints",
-              [w[2] for w in plan_wpts] == ["Here", "Stop Town, AZ", "Test Place, Glendale, AZ"],
+              [w[2] for w in plan_wpts] == ["Here", "Stop Town, AZ", "Test Place, Example Town, AZ"],
               str([w[2] for w in plan_wpts]))
         check("plan GPX stop waypoint sits at the leg joint",
               len(plan_wpts) == 3 and abs(float(plan_wpts[1][0]) - 33.53618) < 0.00001
@@ -875,7 +875,7 @@ def main():
               and float(plan_wpts[2][1]) > -112.1000,
               str(plan_wpts[2]) if len(plan_wpts) > 2 else "no wpts")
         check("plan GPX filename slugs the destination",
-              dl.suggested_filename.startswith("plan-test-place-glendale-az-")
+              dl.suggested_filename.startswith("plan-test-place-example-town-az-")
               and dl.suggested_filename.endswith(".gpx"), dl.suggested_filename)
         # The plan drives the existing guidance: Navigate this plan opens
         # the arrow screen on the merged route.

@@ -340,11 +340,11 @@ check('fuel stops: margin defaults sensibly when blank',
   var leg1 = legPts(33.0, 33.001), leg2 = legPts(33.001, 33.002);
   leg2.maneuvers[0].street = 'East Rd';
   var route = mergeLegRoutes([leg1, leg2]);
-  route.destName = 'Test Place, Glendale, AZ';
+  route.destName = 'Test Place, Example Town, AZ';
   route.source = 'valhalla';
   route.fetchedAt = Date.UTC(2026, 10, 25, 12, 30);
   route.legs = [{ name: 'Stop Town', distM: leg1.totalM, durS: 300 },
-                { name: 'Test Place, Glendale, AZ', distM: leg2.totalM, durS: 300 }];
+                { name: 'Test Place, Example Town, AZ', distM: leg2.totalM, durS: 300 }];
   route.waypoints = [{ name: 'Stop Town', atM: leg1.totalM }];
   route.totalM = leg1.totalM + leg2.totalM;
   var d = leg1.totalM;
@@ -368,7 +368,7 @@ check('fuel stops: margin defaults sensibly when blank',
     gpx.indexOf('<?xml version="1.0" encoding="UTF-8"?>') === 0 &&
     gpx.indexOf('<gpx version="1.1" creator="GPS Speedometer"') !== -1);
   check('plan GPX names the route after the destination',
-    gpx.indexOf('<name>Planned route to Test Place, Glendale, AZ</name>') !== -1);
+    gpx.indexOf('<name>Planned route to Test Place, Example Town, AZ</name>') !== -1);
   check('plan GPX carries the fetched time in metadata',
     gpx.indexOf('<time>2026-11-25T12:30:00.000Z</time>') !== -1);
   check('plan GPX has all three waypoints: Here, stop, destination',
@@ -377,12 +377,12 @@ check('fuel stops: margin defaults sensibly when blank',
       return wpts.length === 3 &&
         gpx.indexOf('<name>Here</name>') !== -1 &&
         gpx.indexOf('<name>Stop Town</name>') !== -1 &&
-        gpx.indexOf('<name>Test Place, Glendale, AZ</name>') !== -1;
+        gpx.indexOf('<name>Test Place, Example Town, AZ</name>') !== -1;
     })(), (gpx.match(/<wpt /g) || []).length + ' wpts');
   check('plan GPX stop waypoint sits at the leg joint, not the geocode guess',
     gpx.indexOf('<wpt lat="33.001000" lon="-112.000000"><name>Stop Town</name></wpt>') !== -1);
   check('plan GPX destination waypoint is the last routed point',
-    gpx.indexOf('<wpt lat="33.002000" lon="-112.000000"><name>Test Place, Glendale, AZ</name></wpt>') !== -1);
+    gpx.indexOf('<wpt lat="33.002000" lon="-112.000000"><name>Test Place, Example Town, AZ</name></wpt>') !== -1);
   check('plan GPX track follows the routed geometry, every point',
     (gpx.match(/<trkpt /g) || []).length === route.points.length,
     (gpx.match(/<trkpt /g) || []).length + ' trkpts, route has ' + route.points.length);
@@ -408,7 +408,7 @@ check('fuel stops: margin defaults sensibly when blank',
   // 98/100 in America/Phoenix).
   function stamp(ms){ var d = new Date(ms); function p2(n){ return String(n).padStart(2, '0'); } return d.getFullYear() + p2(d.getMonth() + 1) + p2(d.getDate()) + '-' + p2(d.getHours()) + p2(d.getMinutes()); }
   check('plan GPX filename slugs the destination and timestamps it',
-    planGpxFileName(route) === 'plan-test-place-glendale-az-' + stamp(route.fetchedAt) + '.gpx',
+    planGpxFileName(route) === 'plan-test-place-example-town-az-' + stamp(route.fetchedAt) + '.gpx',
     planGpxFileName(route));
   check('plan GPX filename falls back to "route" with no destination',
     planGpxFileName({ fetchedAt: Date.UTC(2026, 10, 25, 9, 5) }) === 'plan-route-' + stamp(Date.UTC(2026, 10, 25, 9, 5)) + '.gpx',
@@ -428,7 +428,7 @@ check('APP_VERSION is 1.6.0', html.indexOf("APP_VERSION = '1.6.0'") !== -1);
 (function () {
   var swSrc = fs.readFileSync(path.join(__dirname, 'sw.js'), 'utf8');
   var appjs = html; // single-file app: the inline script is the app
-  check('sw.js cache is gps-speedometer-v5', swSrc.indexOf('gps-speedometer-v5') !== -1);
+  check('sw.js cache is gps-speedometer-v7', swSrc.indexOf('gps-speedometer-v7') !== -1);
   check('sw.js activate deletes only own-prefix caches (siblings share the origin)',
     swSrc.indexOf("k !== CACHE && k.indexOf('gps-speedometer-') === 0") !== -1);
   check('manifest discloses the route-planning network exception',
@@ -523,10 +523,11 @@ function throwsH(name, fn) {
     H.plannedRidePayload({ destName: 'Nowhere', totalM: 0, points: [{ lat: 0, lon: 0 }, { lat: 1, lon: 1 }] });
   });
   // Envelope + URL.
-  check('handoff roster is exactly b1/b2/b3 with the shared names',
-    H.ROSTER.length === 3 && H.ROSTER[0].name === '1995 Fat Boy Bobber' &&
-    H.ROSTER[1].name === '1990 Softail' && H.ROSTER[2].name === '1947 Knucklehead');
-  var env = H.buildEnvelope(payload, { rosterKey: 'b2' });
+  check('handoff demo roster is the single Fat Boy; profile bikes extend it',
+    H.ROSTER.length === 1 && H.ROSTER[0].name === '1995 Harley-Davidson Fat Boy (demo)' &&
+    H.rosterFromBikes([{ key: 'b7', name: 'My Bike' }])[0].name === 'My Bike' &&
+    H.rosterFromBikes(null).length === 1);
+  var env = H.buildEnvelope(payload, { rosterKey: 'b2' }, H.rosterFromBikes([{ key: 'b2', name: '1990 Softail' }]));
   check('handoff envelope carries the ride verbatim under kind ride-to-ride',
     env.format === 'pocket-garage-handoff' && env.version === 1 &&
     env.kind === 'ride-to-ride' && env.from === 'gps-speedometer' &&
@@ -541,13 +542,13 @@ function throwsH(name, fn) {
     H.buildEnvelope(payload, { rosterKey: 'b9' });
   });
   throwsH('buildEnvelope throws on a zero-mile payload', function () {
-    H.buildEnvelope({ date: '2026-11-25', route: 'Ride', miles: 0, notes: '', kind: 'recorded' }, { rosterKey: 'b2' });
+    H.buildEnvelope({ date: '2026-11-25', route: 'Ride', miles: 0, notes: '', kind: 'recorded' }, { rosterKey: 'b1' });
   });
   throwsH('buildEnvelope throws on a route over 200 chars', function () {
     var p = { date: '2026-11-25', route: new Array(202).join('x'), miles: 10, notes: '', kind: 'recorded' };
-    H.buildEnvelope(p, { rosterKey: 'b2' });
+    H.buildEnvelope(p, { rosterKey: 'b1' });
   });
-  var url = H.buildUrl(payload, { rosterKey: 'b2' });
+  var url = H.buildUrl(payload, { rosterKey: 'b2' }, H.rosterFromBikes([{ key: 'b2', name: '1990 Softail' }]));
   check('handoff url targets the bike log and round-trips through base64url',
     url.indexOf('https://joshuapopps.github.io/bike-maintenance-log-pwa/?handoff=') === 0 &&
     /^[-A-Za-z0-9_]+$/.test(url.split('handoff=')[1]));
@@ -592,6 +593,11 @@ check('index.html has the handoff bike picker panel',
 check('index.html never pre-selects a handoff bike',
   html.indexOf("handoffSendBtn').disabled = true") !== -1);
 
+check('LICENSE, NOTICE.md, and non-affiliation disclaimer ship',
+  require('fs').readFileSync(__dirname + '/LICENSE', 'utf8').indexOf('MIT License') === 0 &&
+  require('fs').readFileSync(__dirname + '/NOTICE.md', 'utf8').indexOf('SIL Open Font License 1.1') >= 0 &&
+  require('fs').readFileSync(__dirname + '/index.html', 'utf8')
+    .indexOf('Not affiliated with or endorsed by Harley-Davidson') >= 0);
 var failed = results.filter(function (r) { return !r[1]; });
 console.log('\n' + (results.length - failed.length) + ' passed, ' + failed.length + ' failed.');
 process.exit(failed.length ? 1 : 0);
